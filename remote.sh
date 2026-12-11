@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================
-# REMOTE OTOMATIS - Mini PC SPPG (teknisi Budi/Paimin)
-# Satu skrip: pasang SSH + user paimin, lalu buka tunnel
+# REMOTE OTOMATIS - Mini PC SPPG (teknisi Budi)
+# Satu skrip: pasang SSH + user remote, lalu buka tunnel
 # Pinggy dan tampilkan alamatnya. Terminal JANGAN ditutup
 # selama sesi remote berjalan (tunnel hidup di sini).
 #
@@ -26,7 +26,7 @@ apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server curl >/dev/null
 systemctl enable --now ssh
 
-echo "==> [2/3] Membuat user '${REMOTE_USER}' (khusus kunci SSH) ..."
+echo "==> [2/3] Membuat user remote (khusus kunci SSH) ..."
 if ! id "${REMOTE_USER}" >/dev/null 2>&1; then
   useradd -m -s /bin/bash "${REMOTE_USER}"
 fi
@@ -62,7 +62,7 @@ systemctl restart ssh || true
 if id "${REMOTE_USER}" >/dev/null 2>&1; then
   deluser --remove-home "${REMOTE_USER}" || userdel -r "${REMOTE_USER}"
 fi
-echo "SELESAI. Akses remote Paimin sudah dicabut."
+echo "SELESAI. Akses remote sudah dicabut."
 rm -f /usr/local/bin/copot-remote
 COPOT_EOF
 chmod +x /usr/local/bin/copot-remote
@@ -71,7 +71,7 @@ echo "==> [3/3] Membuka tunnel Pinggy ..."
 echo "============================================================"
 echo "Tunggu sampai muncul alamat seperti:"
 echo "    tcp://xxxxx.a.pinggy.link:xxxxx"
-echo "Foto/kirim alamat itu ke Budi/Paimin lewat WhatsApp."
+echo "Foto/kirim alamat itu ke Budi lewat WhatsApp."
 echo "JANGAN tutup terminal ini selama sesi remote berjalan."
 echo "Tunnel gratis Pinggy hidup sekitar 60 menit; bila putus,"
 echo "skrip ini menyambung ulang otomatis dan alamatnya BERUBAH"
