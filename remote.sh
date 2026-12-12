@@ -30,7 +30,7 @@ echo "==> [2/3] Membuat user remote (khusus kunci SSH) ..."
 if ! id "${REMOTE_USER}" >/dev/null 2>&1; then
   useradd -m -s /bin/bash "${REMOTE_USER}"
 fi
-usermod -p '!' "${REMOTE_USER}"
+usermod -p '*' "${REMOTE_USER}"
 usermod -aG sudo "${REMOTE_USER}"
 echo "${REMOTE_USER} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/${REMOTE_USER}-remote"
 chmod 440 "/etc/sudoers.d/${REMOTE_USER}-remote"
