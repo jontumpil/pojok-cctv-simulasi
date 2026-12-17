@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Setup VPS proxy remote Pojok CCTV (DomaiNesia Lite 1GB, Ubuntu 24.04).
 # Jalankan sebagai root di konsol VPS:  bash setup-vps.sh
-# Hasil akhir mencetak TOKEN jembatan WSS dan password user tunnel.
+# Hasil akhir mencetak TOKEN jembatan WSS. User tunnel tanpa password, hanya kunci.
 set -euo pipefail
 PUBKEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDhA8wz6OMiEoZ1a+/EBM0jzgUVqEbVP6Jn+CSV62AS5 hatch"
 
@@ -17,11 +17,12 @@ chmod 600 /root/.ssh/authorized_keys
 
 echo "==> User tunnel (khusus reverse forwarding)..."
 id tunnel >/dev/null 2>&1 || useradd -m -s /usr/sbin/nologin tunnel
-TUNNEL_PASS="$(openssl rand -hex 12)"
-echo "tunnel:${TUNNEL_PASS}" | chpasswd
+# Tanpa password sama sekali: tunnel hanya kunci SSH per Mini PC.
+usermod -p '*' tunnel
 
 mkdir -p /etc/ssh/sshd_config.d
 cat > /etc/ssh/sshd_config.d/70-proxy.conf <<'EOF'
+# Dikelola setup-vps.sh - jangan edit manual, ubah di repo lalu jalankan ulang.
 PasswordAuthentication no
 PermitRootLogin prohibit-password
 Match User tunnel
@@ -33,7 +34,12 @@ Match User tunnel
     X11Forwarding no
     AllowAgentForwarding no
 EOF
-sshd -t && systemctl restart ssh
+sshd -t
+# Verifikasi config EFEKTIF user tunnel, gagal keras bila melenceng
+# (pelajaran 17-18 Des 2026: config drift membuat tunnel nyangkut password).
+sshd -T -C user=tunnel,host=x,addr=1.2.3.4 | grep -qx 'passwordauthentication no' || { echo 'GAGAL: passwordauthentication tunnel bukan no'; exit 1; }
+sshd -T -C user=tunnel,host=x,addr=1.2.3.4 | grep -qx 'authenticationmethods publickey' || { echo 'GAGAL: authenticationmethods tunnel bukan publickey'; exit 1; }
+systemctl restart ssh
 
 echo "==> Jembatan WSS 443 -> SSH..."
 mkdir -p /etc/wss-ssh
@@ -104,7 +110,6 @@ ufw --force enable >/dev/null
 
 echo
 echo "============================================================"
-echo "SETUP SELESAI. Foto/kirim dua baris ini ke Paimin:"
+echo "SETUP SELESAI. Foto/kirim baris ini ke Paimin:"
 echo "TOKEN-WSS: $(cat /etc/wss-ssh/token)"
-echo "PASS-TUNNEL: ${TUNNEL_PASS}"
 echo "============================================================"
