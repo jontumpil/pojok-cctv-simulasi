@@ -96,19 +96,58 @@ echo "JANGAN tutup terminal ini selama sesi remote berjalan."
 echo "Cabut akses kapan pun: sudo copot-remote"
 echo "============================================================"
 
+# Matikan tunnel lama bila script dijalankan ulang (port tidak dobel).
+pkill -f 'id_tunnel' 2>/dev/null || true
+sleep 1
+
+# SSH lokal wajib dengar di port 22 (pelajaran Radja: port 2274 = tunnel nyasar).
+if ! (exec 3<>/dev/tcp/127.0.0.1/22) 2>/dev/null; then
+  echo "PERINGATAN: SSH Mini PC ini tidak dengar di port 22."
+  echo "Foto layar ini dan kirim ke Budi."
+fi
+
 # Loop: sambung ulang otomatis bila putus / kunci belum didaftarkan.
-while true; do
-  ssh -N -i /root/.ssh/id_tunnel -o IdentitiesOnly=yes \
-      -o StrictHostKeyChecking=accept-new \
-      -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes \
-      -R "${PORT}:localhost:22" "tunnel@${PROXY_IP}" &
-  SSH_PID=$!
-  sleep 4
-  if kill -0 "${SSH_PID}" 2>/dev/null; then
-    echo "TUNNEL TERHUBUNG. Kode port: ${PORT}"
-  else
-    echo "Menunggu kunci didaftarkan / jaringan ... coba lagi 10 detik."
+# BatchMode + tanpa password: TIDAK PERNAH nyangkut minta password
+# (pelajaran Zack 17 Des: setting VPS kunci+password membuat tunnel
+# menggantung di prompt). Status TERHUBUNG hanya tampil setelah server
+# benar-benar menerima forward ("remote forward success"), bukan
+# sekadar proses ssh masih hidup.
+LOG="$(mktemp /tmp/tunnel-remote.XXXXXX.log)"
+STATUS_TERAKHIR=""
+tampil_status() {
+  if [ "$1" != "${STATUS_TERAKHIR}" ]; then
+    STATUS_TERAKHIR="$1"
+    echo "$1"
   fi
+}
+while true; do
+  : > "${LOG}"
+  ssh -N -T -v -i /root/.ssh/id_tunnel -o IdentitiesOnly=yes \
+      -o BatchMode=yes -o PasswordAuthentication=no \
+      -o KbdInteractiveAuthentication=no \
+      -o StrictHostKeyChecking=accept-new \
+      -o ConnectTimeout=15 \
+      -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+      -o ExitOnForwardFailure=yes \
+      -R "${PORT}:localhost:22" "tunnel@${PROXY_IP}" 2>>"${LOG}" &
+  SSH_PID=$!
+  while kill -0 "${SSH_PID}" 2>/dev/null; do
+    if grep -q "remote forward success" "${LOG}" 2>/dev/null; then
+      tampil_status "TUNNEL TERHUBUNG. Kode port: ${PORT}"
+      break
+    fi
+    sleep 1
+  done
   wait "${SSH_PID}" 2>/dev/null || true
+  if grep -q "Permission denied" "${LOG}" 2>/dev/null; then
+    tampil_status "Menunggu kunci didaftarkan Budi ... otomatis tersambung, jangan ditutup."
+  elif grep -q "remote port forwarding failed" "${LOG}" 2>/dev/null; then
+    tampil_status "Port ${PORT} sedang dipakai. Foto layar ini, kirim ke Budi."
+  elif [ "${STATUS_TERAKHIR}" != "TUNNEL TERHUBUNG. Kode port: ${PORT}" ]; then
+    tampil_status "Server belum terjangkau / jaringan putus ... coba lagi otomatis."
+  else
+    STATUS_TERAKHIR=""
+    echo "Tunnel putus, menyambung ulang ..."
+  fi
   sleep 10
 done

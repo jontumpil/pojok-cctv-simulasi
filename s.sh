@@ -25,8 +25,8 @@ cat > /etc/ssh/sshd_config.d/70-proxy.conf <<'EOF'
 PasswordAuthentication no
 PermitRootLogin prohibit-password
 Match User tunnel
-    PasswordAuthentication yes
-    AuthenticationMethods password
+    PasswordAuthentication no
+    AuthenticationMethods publickey
     AllowTcpForwarding remote
     PermitListen 22000-22999
     PermitTTY no
