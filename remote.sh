@@ -22,9 +22,13 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-echo "==> [1/3] Memasang openssh-server ..."
-apt-get update -qq
-DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server curl >/dev/null
+echo "==> [1/3] Menyiapkan openssh-server ..."
+if dpkg -s openssh-server >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
+  echo "openssh-server dan curl sudah terpasang, lewati apt."
+else
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server curl >/dev/null
+fi
 systemctl enable --now ssh
 
 echo "==> [2/3] Membuat user remote (khusus kunci SSH) ..."
