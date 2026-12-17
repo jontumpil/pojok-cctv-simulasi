@@ -2,11 +2,11 @@
 # ============================================================
 # REMOTE OTOMATIS - Mini PC SPPG (teknisi Budi)
 # Satu skrip: pasang SSH + user remote, lalu buka tunnel
-# Pinggy dan tampilkan alamatnya. Terminal JANGAN ditutup
-# selama sesi remote berjalan (tunnel hidup di sini).
+# keluar ke server proxy Budi dan tampilkan KODE PORT-nya.
+# Terminal JANGAN ditutup selama sesi remote berjalan.
 #
 # Cara pakai (satu perintah, unduh + jalankan):
-#   curl -fsSL <URL-SKRIP-INI> | sudo bash
+#   wget pojokcctv.duckdns.org/remote.sh && sudo bash remote.sh
 #
 # Pencabutan akses kapan pun:  sudo copot-remote
 # Hanya jalankan seizin Kepala SPPG / pemilik Mini PC.
@@ -15,6 +15,7 @@ set -uo pipefail
 
 REMOTE_USER="paimin"
 PUBKEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDhA8wz6OMiEoZ1a+/EBM0jzgUVqEbVP6Jn+CSV62AS5 hatch"
+PROXY_IP="116.212.75.217"
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "ERROR: jalankan dengan sudo."
@@ -50,12 +51,24 @@ Match User ${REMOTE_USER}
 EOF
 systemctl restart ssh
 
+# Kunci tunnel Mini PC ini (dibuat sekali, dipakai ulang).
+mkdir -p /root/.ssh && chmod 700 /root/.ssh
+if [ ! -f /root/.ssh/id_tunnel ]; then
+  ssh-keygen -t ed25519 -N '' -f /root/.ssh/id_tunnel -q
+fi
+# Kode port tetap per Mini PC (22000-22999).
+if [ ! -f /root/.remote-port ]; then
+  echo $((22000 + RANDOM % 1000)) > /root/.remote-port
+fi
+PORT="$(cat /root/.remote-port)"
+
 # Perintah pencabut tertanam.
 cat > /usr/local/bin/copot-remote <<'COPOT_EOF'
 #!/usr/bin/env bash
 set -uo pipefail
 REMOTE_USER="paimin"
 if [ "$(id -u)" -ne 0 ]; then echo "Jalankan: sudo copot-remote"; exit 1; fi
+pkill -f 'id_tunnel' 2>/dev/null || true
 rm -f "/etc/sudoers.d/${REMOTE_USER}-remote"
 rm -f "/etc/ssh/sshd_config.d/60-${REMOTE_USER}-remote.conf"
 systemctl restart ssh || true
@@ -67,22 +80,31 @@ rm -f /usr/local/bin/copot-remote
 COPOT_EOF
 chmod +x /usr/local/bin/copot-remote
 
-echo "==> [3/3] Membuka tunnel Pinggy ..."
+echo "==> [3/3] Membuka tunnel ke server proxy ..."
 echo "============================================================"
-echo "Tunggu sampai muncul alamat seperti:"
-echo "    tcp://xxxxx.a.pinggy.link:xxxxx"
-echo "Foto/kirim alamat itu ke Budi lewat WhatsApp."
+echo "KODE PORT Mini PC ini: ${PORT}"
+echo "KUNCI TUNNEL:"
+cat /root/.ssh/id_tunnel.pub
+echo
+echo "Foto layar ini dan kirim ke Budi lewat WhatsApp."
+echo "Tunggu sampai muncul tulisan TUNNEL TERHUBUNG."
 echo "JANGAN tutup terminal ini selama sesi remote berjalan."
-echo "Tunnel gratis Pinggy hidup sekitar 60 menit; bila putus,"
-echo "skrip ini menyambung ulang otomatis dan alamatnya BERUBAH"
-echo "- kirim alamat barunya lagi."
 echo "Cabut akses kapan pun: sudo copot-remote"
 echo "============================================================"
 
-# Loop: tunnel putus (batas 60 menit) -> sambung ulang sendiri.
+# Loop: sambung ulang otomatis bila putus / kunci belum didaftarkan.
 while true; do
-  ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 \
-      -p 443 -R0:localhost:22 tcp@a.pinggy.io || true
-  echo "Tunnel putus, menyambung ulang dalam 5 detik ..."
-  sleep 5
+  ssh -N -i /root/.ssh/id_tunnel -o IdentitiesOnly=yes \
+      -o StrictHostKeyChecking=accept-new \
+      -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes \
+      -R "${PORT}:localhost:22" "tunnel@${PROXY_IP}" &
+  SSH_PID=$!
+  sleep 4
+  if kill -0 "${SSH_PID}" 2>/dev/null; then
+    echo "TUNNEL TERHUBUNG. Kode port: ${PORT}"
+  else
+    echo "Menunggu kunci didaftarkan / jaringan ... coba lagi 10 detik."
+  fi
+  wait "${SSH_PID}" 2>/dev/null || true
+  sleep 10
 done
