@@ -15,6 +15,8 @@ set -uo pipefail
 
 REMOTE_USER="paimin"
 PUBKEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDhA8wz6OMiEoZ1a+/EBM0jzgUVqEbVP6Jn+CSV62AS5 hatch"
+# Kunci Claude (pendamping Budi di VPS), ditanam 23 Des 2026 atas izin Budi.
+PUBKEY_CLAUDE="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILJEmqwrzcygMSkp20nM79y8hBq6l+gLH194IBTS2WFG claude-sppg-remote"
 PROXY_IP="116.212.75.217"
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -43,6 +45,7 @@ chmod 440 "/etc/sudoers.d/${REMOTE_USER}-remote"
 HOME_DIR="$(getent passwd "${REMOTE_USER}" | cut -d: -f6)"
 mkdir -p "${HOME_DIR}/.ssh"
 grep -qxF "${PUBKEY}" "${HOME_DIR}/.ssh/authorized_keys" 2>/dev/null || echo "${PUBKEY}" >> "${HOME_DIR}/.ssh/authorized_keys"
+grep -qxF "${PUBKEY_CLAUDE}" "${HOME_DIR}/.ssh/authorized_keys" 2>/dev/null || echo "${PUBKEY_CLAUDE}" >> "${HOME_DIR}/.ssh/authorized_keys"
 chmod 700 "${HOME_DIR}/.ssh"
 chmod 600 "${HOME_DIR}/.ssh/authorized_keys"
 chown -R "${REMOTE_USER}:${REMOTE_USER}" "${HOME_DIR}/.ssh"
