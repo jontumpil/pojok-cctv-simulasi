@@ -132,7 +132,7 @@ while true; do
       -o ConnectTimeout=15 \
       -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
       -o ExitOnForwardFailure=yes \
-      -R "${PORT}:localhost:22" "tunnel@${PROXY_IP}" 2>>"${LOG}" &
+      -R "127.0.0.1:${PORT}:localhost:22" "tunnel@${PROXY_IP}" 2>>"${LOG}" &
   SSH_PID=$!
   while kill -0 "${SSH_PID}" 2>/dev/null; do
     if grep -q "remote forward success" "${LOG}" 2>/dev/null; then
