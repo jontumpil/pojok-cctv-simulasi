@@ -22,6 +22,10 @@ PUBKEY_BUDI="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFtBAkBWSdshNe9fnBmo+WqJnK5c47F
 # Kunci laptop Mas Aris (pendamping Budi), ditanam permanen 28 Des 2026 atas izin Budi.
 PUBKEY_ARIS="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIForgXpHjYB0sCcAo+hYz2Z3EHdHEYaMr68syRIFjJFu aris-laptop"
 PROXY_IP="116.212.75.217"
+# Auto-daftar key tunnel (29 Des 2026): Mini PC mendaftarkan key-nya
+# sendiri ke VPS, orang lokasi cukup kirim KODE PORT ke Budi.
+DAFTAR_URL="https://116.212.75.217.sslip.io:8543/daftar-remote"
+DAFTAR_TOKEN="360ea9c3f37a4b4a65831873f77da8b6ab2727fc56ce8e99"
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "ERROR: jalankan dengan sudo."
@@ -93,13 +97,43 @@ rm -f /usr/local/bin/copot-remote
 COPOT_EOF
 chmod +x /usr/local/bin/copot-remote
 
-echo "==> [3/3] Membuka tunnel ke server proxy ..."
+echo "==> [3/3] Mendaftarkan kunci tunnel + membuka tunnel ..."
+# Auto-daftar: kirim port + kunci publik ke VPS (retry; bila port
+# bentrok dengan Mini PC lain, ganti kode port lalu daftar ulang).
+DAFTAR_OK=0
+for putaran in 1 2 3 4 5; do
+  for coba in 1 2 3; do
+    HTTP="$(curl -sS --max-time 15 -o /tmp/daftar-remote.out -w '%{http_code}' \
+      -H "X-Daftar-Token: ${DAFTAR_TOKEN}" \
+      --data-urlencode "port=${PORT}" \
+      --data-urlencode "key=$(cat /root/.ssh/id_tunnel.pub)" \
+      "${DAFTAR_URL}" 2>/dev/null || echo 000)"
+    [ "${HTTP}" = "200" ] && { DAFTAR_OK=1; break; }
+    [ "${HTTP}" = "409" ] && break
+    sleep 3
+  done
+  [ "${DAFTAR_OK}" = "1" ] && break
+  if [ "${HTTP}" = "409" ]; then
+    PORT=$((22000 + RANDOM % 1000))
+    echo "${PORT}" > /root/.remote-port
+    echo "Kode port bentrok, ganti ke ${PORT} ..."
+    continue
+  fi
+  break
+done
+
 echo "============================================================"
-echo "KODE PORT Mini PC ini: ${PORT}"
-echo "KUNCI TUNNEL:"
-cat /root/.ssh/id_tunnel.pub
 echo
-echo "Foto layar ini dan kirim ke Budi lewat WhatsApp."
+echo "        KODE PORT:  ${PORT}"
+echo
+if [ "${DAFTAR_OK}" = "1" ]; then
+  echo "Kirim KODE PORT di atas ke Budi lewat WhatsApp."
+else
+  echo "Auto-daftar gagal. Foto layar ini dan kirim ke Budi,"
+  echo "termasuk KUNCI TUNNEL di bawah ini:"
+  cat /root/.ssh/id_tunnel.pub
+  echo
+fi
 echo "Tunggu sampai muncul tulisan TUNNEL TERHUBUNG."
 echo "JANGAN tutup terminal ini selama sesi remote berjalan."
 echo "Cabut akses kapan pun: sudo copot-remote"
@@ -149,7 +183,7 @@ while true; do
   done
   wait "${SSH_PID}" 2>/dev/null || true
   if grep -q "Permission denied" "${LOG}" 2>/dev/null; then
-    tampil_status "Menunggu kunci didaftarkan Budi ... otomatis tersambung, jangan ditutup."
+    tampil_status "Kunci belum terdaftar / ditolak server ... coba lagi otomatis, jangan ditutup. Bila lama, foto layar kirim ke Budi."
   elif grep -q "remote port forwarding failed" "${LOG}" 2>/dev/null; then
     tampil_status "Port ${PORT} sedang dipakai. Foto layar ini, kirim ke Budi."
   elif [ "${STATUS_TERAKHIR}" != "TUNNEL TERHUBUNG. Kode port: ${PORT}" ]; then
