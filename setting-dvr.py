@@ -83,6 +83,7 @@ class MenuSetting:
         self.folder_backup = ""
         self.jumlah_channel = 0
         self.tes_lolos = False
+        self.hasil_terakhir = {}
 
     # ---------- util ----------
     def backup(self, nama, isi):
@@ -131,6 +132,16 @@ class MenuSetting:
             self.jumlah_channel = max(
                 self.jumlah_channel,
                 max(cid // 100 for cid in hasil["channels"]))
+        try:
+            _, net = self.klien.minta("/ISAPI/System/Network/interfaces")
+            self.backup("hikvision-network.xml", net)
+            m = re.search(r"<dhcpMode>\s*([^<]+)\s*</", net, re.I)
+            if not m:
+                m = re.search(r"<enabled>\s*(true|false)\s*</enabled>\s*<ipAddress>", net, re.I)
+            hasil["dhcp"] = (m.group(1).strip().lower() in ("true","dynamic","auto")) if m else None
+        except Exception:
+            hasil["dhcp"] = None
+        self.hasil_terakhir = hasil
         if tampil:
             enc = hasil["encryption"]
             print("Stream Encryption:",
@@ -213,7 +224,7 @@ class MenuSetting:
     def dahua_cek(self, tampil=True):
         enc = self.dahua_ambil("Encode")
         smart = self.dahua_ambil("SmartEncode")
-        self.dahua_ambil("Network")
+        network = self.dahua_ambil("Network")
         self.dahua_ambil("RTSP")
         codec = self.dahua_parse_codec(enc)
         if codec:
@@ -231,7 +242,11 @@ class MenuSetting:
                     if k == "MainFormat" and i == 0 or
                     k == "ExtraFormat" and i == 0)
                 print(f"  channel {ch}: {ringkas}")
-        return {"codec": codec, "smart_on": smart_on}
+        m = re.search(r"DhcpEnable=(true|false)", network, re.I)
+        hasil = {"codec": codec, "smart_on": smart_on,
+                 "dhcp": (m.group(1).lower() == "true") if m else None}
+        self.hasil_terakhir = hasil
+        return hasil
 
     def dahua_set(self, key, nilai):
         q = urllib.parse.quote(key, safe="[]")
@@ -277,6 +292,31 @@ class MenuSetting:
         if self.merek == "hikvision":
             return self.hik_setting_channel(channel)
         return self.dahua_setting_channel(channel)
+
+    def tampil_hasil(self):
+        """Ringkasan satu baris per item: sudah/belum/tidak_terbaca."""
+        h = self.hasil_terakhir or {}
+        if self.merek == "hikvision":
+            chans = h.get("channels", {})
+            codec_ok = bool(chans) and all(
+                (d.get("codec") or "").upper() == "H.264"
+                for d in chans.values())
+            enc = h.get("encryption")
+            enc_txt = "sudah" if enc is False else "belum" if enc else "tidak_terbaca"
+        else:
+            codec = h.get("codec", {})
+            vals = [v for lst in codec.values() for k, i, v in lst
+                    if k == "MainFormat" or (k == "ExtraFormat" and i == 0)]
+            codec_ok = bool(vals) and all(v.upper() == "H.264" for v in vals) \
+                and not h.get("smart_on")
+            enc_txt = "cek_manual"
+        dhcp = h.get("dhcp")
+        dhcp_txt = "belum" if dhcp else "sudah" if dhcp is False else "tidak_terbaca"
+        print("=== RESULT ===")
+        print(f"codec={'sudah' if codec_ok else 'belum'}")
+        print(f"encryption={enc_txt}")
+        print(f"dhcp={dhcp_txt}")
+        print("==============")
 
     def cek_agen(self):
         for svc in ("onvif-agent", "tailscaled"):
@@ -352,6 +392,7 @@ class MenuSetting:
         print(f"Auth OK (HTTP {status}).")
         self.backup("info-perangkat.txt", body)
         self.cek()
+        self.tampil_hasil()
         print(f"Backup tersimpan di {self.folder_backup} "
               "(jangan dikirim ke siapa pun).")
         while True:
@@ -367,6 +408,7 @@ class MenuSetting:
                 return 0
             if menu == "1":
                 self.cek()
+                self.tampil_hasil()
             elif menu == "2":
                 ch = input("Channel tes [1]: ").strip() or "1"
                 if not ch.isdigit() or int(ch) < 1:
@@ -376,6 +418,8 @@ class MenuSetting:
                     print("Dibatalkan.")
                     continue
                 self.tes_lolos = self.setting_channel(int(ch))
+                self.cek()
+                self.tampil_hasil()
                 if self.tes_lolos:
                     print("Channel tes beres. Cek gambarnya di portal dulu "
                           "sebelum setting semua channel.")
@@ -404,6 +448,8 @@ class MenuSetting:
                 else:
                     print("Semua channel selesai. Cek portal + label "
                           "10 ruangan, lalu log agen harus stored.")
+                    self.cek()
+                    self.tampil_hasil()
             elif menu == "4":
                 self.cek_agen()
             else:
